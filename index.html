@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Field Log" />
+  <meta name="theme-color" content="#0a0a0a" />
+  <title>Field Log</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { 
+      height: 100%; 
+      background: #0a0a0a; 
+      color: #e8e4dd; 
+      font-family: 'JetBrains Mono', 'Fira Code', 'SF Mono', monospace;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    body { 
+      display: flex; 
+      flex-direction: column; 
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    input::placeholder { color: #444; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #0a0a0a; }
+    ::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 2px; }
+
+    .header {
+      border-bottom: 1px solid #2a2a2a;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .header-label { font-size: 10px; letter-spacing: 4px; color: #666; text-transform: uppercase; margin-bottom: 4px; }
+    .header-title { font-size: 18px; font-weight: 700; letter-spacing: 1px; color: #ff6b35; }
+    .header-stats { font-size: 11px; color: #555; text-align: right; line-height: 1.6; }
+
+    .controls {
+      padding: 28px 24px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      border-bottom: 1px solid #2a2a2a;
+      flex-shrink: 0;
+    }
+    .label-wrap { width: 100%; max-width: 320px; }
+    .label-title { font-size: 9px; letter-spacing: 3px; color: #555; margin-bottom: 8px; text-transform: uppercase; }
+    .label-input {
+      width: 100%;
+      background: #111;
+      border: 1px solid #2a2a2a;
+      border-radius: 4px;
+      color: #e8e4dd;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-family: inherit;
+      letter-spacing: 0.5px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .label-input:focus { border-color: #ff6b35; }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      max-width: 320px;
+    }
+    .toggle-label { font-size: 10px; letter-spacing: 1px; color: #555; transition: color 0.2s; }
+    .toggle-label.active { color: #aaa; }
+    .toggle-switch {
+      width: 40px; height: 22px;
+      background: #222;
+      border-radius: 11px;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+    .toggle-switch.on { background: #ff6b35; }
+    .toggle-switch .knob {
+      width: 16px; height: 16px;
+      background: #e8e4dd;
+      border-radius: 50%;
+      position: absolute;
+      top: 3px; left: 3px;
+      transition: transform 0.2s;
+    }
+    .toggle-switch.on .knob { transform: translateX(18px); }
+
+    .log-btn {
+      width: 150px; height: 150px; border-radius: 50%;
+      border: 3px solid #444;
+      background: radial-gradient(circle, #1a1a1a 0%, #0f0f0f 100%);
+      color: #ff6b35; font-size: 12px; font-weight: 700; letter-spacing: 3px;
+      cursor: pointer; font-family: inherit; text-transform: uppercase;
+      transition: all 0.3s ease;
+      box-shadow: 0 0 20px rgba(0,0,0,0.5), inset 0 0 20px rgba(0,0,0,0.3);
+      -webkit-user-select: none; user-select: none;
+    }
+    .log-btn:active, .log-btn.pulse {
+      border-color: #ff6b35;
+      background: radial-gradient(circle, #ff6b35 0%, #1a1a1a 70%);
+      box-shadow: 0 0 40px rgba(255,107,53,0.3), inset 0 0 30px rgba(255,107,53,0.1);
+    }
+    .log-btn.locating { border-color: #ff6b35; cursor: wait; }
+
+    .action-bar {
+      padding: 12px 24px;
+      display: flex;
+      gap: 12px;
+      border-bottom: 1px solid #2a2a2a;
+      flex-shrink: 0;
+    }
+    .action-btn {
+      background: none; border: 1px solid #333; color: #888;
+      padding: 6px 14px; font-size: 10px; letter-spacing: 2px;
+      font-family: inherit; cursor: pointer; text-transform: uppercase;
+      transition: all 0.2s;
+    }
+    .action-btn:active { opacity: 0.7; }
+    .action-btn.export:active, .action-btn.export:hover { border-color: #ff6b35; color: #ff6b35; }
+    .action-btn.clear:active, .action-btn.clear:hover { border-color: #ff3b3b; color: #ff3b3b; }
+
+    .entries { flex: 1; overflow-y: auto; padding: 8px 0; -webkit-overflow-scrolling: touch; }
+    .empty-state {
+      text-align: center; padding: 60px 24px; color: #333;
+      font-size: 11px; letter-spacing: 2px; text-transform: uppercase; line-height: 2;
+    }
+    .entry { padding: 16px 24px; border-bottom: 1px solid #1a1a1a; }
+    .entry.new { animation: slideIn 0.3s ease; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    .entry-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+    .entry-num { font-size: 9px; color: #555; letter-spacing: 2px; }
+    .entry-date { font-size: 10px; color: #444; letter-spacing: 1px; }
+    .entry-label { margin-bottom: 6px; min-height: 22px; }
+    .entry-label-text {
+      font-size: 12px; color: #c9a227; cursor: pointer; letter-spacing: 0.5px;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .entry-label-empty { font-size: 10px; color: #333; cursor: pointer; font-style: italic; }
+    .entry-label-diamond { font-size: 8px; color: #555; }
+    .entry-label-edit { font-size: 9px; color: #333; margin-left: 4px; }
+    .edit-row { display: flex; gap: 8px; align-items: center; }
+    .edit-input {
+      background: #111; border: 1px solid #ff6b35; border-radius: 3px;
+      color: #e8e4dd; padding: 4px 8px; font-size: 12px; font-family: inherit;
+      outline: none; flex: 1; max-width: 200px;
+    }
+    .edit-btn { background: none; border: none; cursor: pointer; font-size: 14px; font-family: inherit; padding: 2px 4px; }
+    .edit-save { color: #3b3; }
+    .edit-cancel { color: #ff3b3b; }
+    .entry-time { margin-bottom: 6px; display: flex; align-items: baseline; gap: 8px; }
+    .entry-time-val { font-size: 28px; font-weight: 300; color: #e8e4dd; letter-spacing: 2px; }
+    .entry-time-ampm { font-size: 13px; font-weight: 500; color: #888; letter-spacing: 1px; }
+    .entry-time-tz { font-size: 10px; color: #444; letter-spacing: 1px; }
+    .entry-coords { font-size: 12px; color: #ff6b35; letter-spacing: 0.5px; }
+    .entry-coords.none { color: #333; font-style: italic; font-size: 10px; }
+    .entry-accuracy { color: #444; margin-left: 12px; font-size: 10px; }
+    .hidden { display: none; }
+
+    .storage-note {
+      font-size: 9px; color: #333; letter-spacing: 1px; text-align: center;
+      padding: 8px 24px; border-top: 1px solid #1a1a1a; flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div>
+      <div class="header-label">Field Log</div>
+      <div class="header-title">TIME + LOCATION</div>
+    </div>
+    <div class="header-stats">
+      <div id="entryCount">0 ENTRIES</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="label-wrap">
+      <div class="label-title">Label (optional)</div>
+      <input id="labelInput" class="label-input" type="text" placeholder="e.g. Office, Home, Site A..." />
+    </div>
+
+    <div class="toggle-row">
+      <div id="toggleSwitch" class="toggle-switch">
+        <div class="knob"></div>
+      </div>
+      <div id="toggleLabel" class="toggle-label">Include location</div>
+    </div>
+
+    <button id="logBtn" class="log-btn">LOG</button>
+  </div>
+
+  <div id="actionBar" class="action-bar hidden">
+    <button id="exportBtn" class="action-btn export">Export CSV</button>
+    <button id="clearBtn" class="action-btn clear">Clear All</button>
+  </div>
+
+  <div class="entries" id="entriesList">
+    <div id="emptyState" class="empty-state">No entries yet<br>Press LOG to begin</div>
+  </div>
+
+  <div class="storage-note" id="storageNote"></div>
+
+  <script>
+    const TZ = 'America/New_York';
+    const STORAGE_KEY = 'fieldlog_entries';
+    let logs = [];
+    let editingId = null;
+    let includeLocation = false;
+
+    const $ = (id) => document.getElementById(id);
+    const logBtn = $('logBtn');
+    const labelInput = $('labelInput');
+    const entriesList = $('entriesList');
+    const emptyState = $('emptyState');
+    const actionBar = $('actionBar');
+    const entryCount = $('entryCount');
+    const toggleSwitch = $('toggleSwitch');
+    const toggleLabel = $('toggleLabel');
+    const storageNote = $('storageNote');
+
+    // --- Persistence ---
+    function saveLogs() {
+      try {
+        const data = logs.map(l => ({
+          id: l.id,
+          ts: l.timestamp.toISOString(),
+          lat: l.lat,
+          lng: l.lng,
+          accuracy: l.accuracy,
+          label: l.label,
+        }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        storageNote.textContent = `${logs.length} entries saved locally`;
+      } catch (e) {
+        storageNote.textContent = 'Storage full — export CSV to save data';
+      }
+    }
+
+    function loadLogs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        logs = data.map(d => ({
+          id: d.id,
+          timestamp: new Date(d.ts),
+          lat: d.lat,
+          lng: d.lng,
+          accuracy: d.accuracy,
+          label: d.label,
+        }));
+        storageNote.textContent = `${logs.length} entries loaded`;
+      } catch (e) {
+        logs = [];
+        storageNote.textContent = 'Could not load saved data';
+      }
+    }
+
+    // --- Toggle ---
+    toggleSwitch.addEventListener('click', () => {
+      includeLocation = !includeLocation;
+      toggleSwitch.classList.toggle('on', includeLocation);
+      toggleLabel.classList.toggle('active', includeLocation);
+      toggleLabel.textContent = includeLocation ? 'Location ON' : 'Include location';
+    });
+
+    // --- Time formatting ---
+    function toEST(d) {
+      return new Date(d.toLocaleString('en-US', { timeZone: TZ }));
+    }
+
+    function formatTime12(d) {
+      const est = toEST(d);
+      let h = est.getHours();
+      const m = String(est.getMinutes()).padStart(2, '0');
+      const s = String(est.getSeconds()).padStart(2, '0');
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return { time: `${h}:${m}:${s}`, ampm };
+    }
+
+    function formatDate(d) {
+      const est = toEST(d);
+      const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+      return `${String(est.getDate()).padStart(2,'0')} ${months[est.getMonth()]} ${est.getFullYear()}`;
+    }
+
+    function formatTimeCSV(d) {
+      const { time, ampm } = formatTime12(d);
+      return `${time} ${ampm}`;
+    }
+
+    function formatCoords(lat, lng) {
+      const latDir = lat >= 0 ? 'N' : 'S';
+      const lngDir = lng >= 0 ? 'E' : 'W';
+      return `${Math.abs(lat).toFixed(6)}° ${latDir}, ${Math.abs(lng).toFixed(6)}° ${lngDir}`;
+    }
+
+    // --- UI ---
+    function updateUI() {
+      entryCount.textContent = `${logs.length} ENTRIES`;
+      emptyState.classList.toggle('hidden', logs.length > 0);
+      actionBar.classList.toggle('hidden', logs.length === 0);
+    }
+
+    function renderEntry(log, index, isNew) {
+      const el = document.createElement('div');
+      el.className = 'entry' + (isNew ? ' new' : '');
+      el.dataset.id = log.id;
+
+      const num = logs.length - index;
+      const hasLabel = !!log.label;
+      const hasCoords = log.lat !== null && log.lat !== undefined;
+      const { time, ampm } = formatTime12(log.timestamp);
+
+      el.innerHTML = `
+        <div class="entry-top">
+          <div class="entry-num">ENTRY #${num}</div>
+          <div class="entry-date">${formatDate(log.timestamp)}</div>
+        </div>
+        <div class="entry-label" data-label-area="${log.id}">
+          <div class="${hasLabel ? 'entry-label-text' : 'entry-label-empty'}" data-edit-trigger="${log.id}">
+            ${hasLabel 
+              ? `<span class="entry-label-diamond">◆</span>${log.label}<span class="entry-label-edit">✎</span>` 
+              : '+ add label'}
+          </div>
+        </div>
+        <div class="entry-time">
+          <span class="entry-time-val">${time}</span>
+          <span class="entry-time-ampm">${ampm}</span>
+          <span class="entry-time-tz">EST</span>
+        </div>
+        ${hasCoords
+          ? `<div class="entry-coords">${formatCoords(log.lat, log.lng)}${log.accuracy ? `<span class="entry-accuracy">±${log.accuracy.toFixed(0)}m</span>` : ''}</div>`
+          : `<div class="entry-coords none">No location</div>`
+        }
+      `;
+
+      const trigger = el.querySelector(`[data-edit-trigger="${log.id}"]`);
+      trigger.addEventListener('click', () => startEditLabel(log.id));
+
+      return el;
+    }
+
+    function renderAllEntries() {
+      entriesList.innerHTML = '';
+      entriesList.appendChild(emptyState);
+      logs.forEach((log, i) => {
+        entriesList.appendChild(renderEntry(log, i, false));
+      });
+      updateUI();
+    }
+
+    // --- Label editing ---
+    function startEditLabel(id) {
+      const log = logs.find(l => l.id === id);
+      if (!log) return;
+      editingId = id;
+      const area = document.querySelector(`[data-label-area="${id}"]`);
+      if (!area) return;
+      area.innerHTML = `
+        <div class="edit-row">
+          <input class="edit-input" type="text" value="${(log.label || '').replace(/"/g, '&quot;')}" />
+          <button class="edit-btn edit-save">✓</button>
+          <button class="edit-btn edit-cancel">✕</button>
+        </div>
+      `;
+      const input = area.querySelector('.edit-input');
+      input.focus();
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') saveEditLabel(id, input.value);
+        if (e.key === 'Escape') cancelEditLabel();
+      });
+      area.querySelector('.edit-save').addEventListener('click', () => saveEditLabel(id, input.value));
+      area.querySelector('.edit-cancel').addEventListener('click', cancelEditLabel);
+    }
+
+    function saveEditLabel(id, value) {
+      const log = logs.find(l => l.id === id);
+      if (log) log.label = value.trim();
+      editingId = null;
+      saveLogs();
+      renderAllEntries();
+    }
+
+    function cancelEditLabel() {
+      editingId = null;
+      renderAllEntries();
+    }
+
+    // --- Add entry ---
+    function addLog(entry) {
+      logs.unshift(entry);
+      saveLogs();
+      updateUI();
+      const el = renderEntry(entry, 0, true);
+      if (entriesList.children.length > 1) {
+        entriesList.insertBefore(el, entriesList.children[1]);
+      } else {
+        entriesList.appendChild(el);
+      }
+      const entryEls = entriesList.querySelectorAll('.entry');
+      entryEls.forEach((e, i) => {
+        const numEl = e.querySelector('.entry-num');
+        if (numEl) numEl.textContent = `ENTRY #${logs.length - i}`;
+      });
+    }
+
+    function finalizeLog(timestamp, currentLabel, lat, lng, accuracy) {
+      logBtn.classList.remove('locating');
+      logBtn.textContent = 'LOG';
+      logBtn.disabled = false;
+      addLog({
+        id: Date.now(),
+        timestamp,
+        lat: lat ?? null,
+        lng: lng ?? null,
+        accuracy: accuracy ?? null,
+        label: currentLabel,
+      });
+    }
+
+    // --- Log button ---
+    logBtn.addEventListener('click', () => {
+      logBtn.classList.add('pulse');
+      setTimeout(() => logBtn.classList.remove('pulse'), 600);
+
+      const timestamp = new Date();
+      const currentLabel = labelInput.value.trim();
+
+      if (!includeLocation) {
+        finalizeLog(timestamp, currentLabel, null, null, null);
+        return;
+      }
+
+      logBtn.classList.add('locating');
+      logBtn.textContent = 'LOCATING';
+      logBtn.disabled = true;
+
+      if (!navigator.geolocation) {
+        finalizeLog(timestamp, currentLabel, null, null, null);
+        return;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          finalizeLog(timestamp, currentLabel, pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+        },
+        () => {
+          finalizeLog(timestamp, currentLabel, null, null, null);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    });
+
+    labelInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') logBtn.click();
+    });
+
+    // --- Export ---
+    $('exportBtn').addEventListener('click', () => {
+      const header = 'Timestamp_ISO,Date,Time_EST,Latitude,Longitude,Accuracy_m,Label\n';
+      const rows = [...logs].reverse().map(l => {
+        const escaped = (l.label || '').replace(/"/g, '""');
+        return `${l.timestamp.toISOString()},${formatDate(l.timestamp)},${formatTimeCSV(l.timestamp)},${l.lat ?? ''},${l.lng ?? ''},${l.accuracy?.toFixed(1) ?? ''},"${escaped}"`;
+      }).join('\n');
+      const blob = new Blob([header + rows], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `field-log-${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // --- Clear ---
+    $('clearBtn').addEventListener('click', () => {
+      if (confirm('Clear all entries? This cannot be undone.')) {
+        logs.length = 0;
+        editingId = null;
+        saveLogs();
+        renderAllEntries();
+        storageNote.textContent = 'All entries cleared';
+      }
+    });
+
+    // --- Request persistent storage ---
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().then((granted) => {
+        if (granted) {
+          console.log('Persistent storage granted');
+        }
+      });
+    }
+
+    // --- Service worker ---
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+
+    // --- Init: load saved data ---
+    loadLogs();
+    renderAllEntries();
+  </script>
+</body>
+</html>
